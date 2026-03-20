@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Share Tracker — Sign In</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#f6f6f4;--surface:#fff;--surface2:#f2f2ef;
+  --border:#e2e2dd;--border2:#d0d0ca;
+  --text:#111;--muted:#7a7a72;--muted2:#c0c0b8;
+  --green:#0a7c4e;--green-bg:#edf7f2;--green-b:#a8d9be;
+  --red:#b83232;--red-bg:#fdf1f0;--red-b:#e8b0ac;
+  --blue:#1a4fa0;--blue-bg:#eef3fd;--blue-b:#a8c0e8;
+  --mono:'IBM Plex Mono',monospace;--sans:'IBM Plex Sans',sans-serif;
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);display:flex;align-items:center;justify-content:center;min-height:100vh}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:2.5rem;width:100%;max-width:400px;box-shadow:0 2px 8px rgba(0,0,0,.07)}
+
+.logo{font-family:var(--mono);font-size:16px;font-weight:400;color:var(--text);margin-bottom:6px}
+.tagline{font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:2rem}
+
+.invite-badge{background:var(--blue-bg);border:1px solid var(--blue-b);color:var(--blue);font-family:var(--mono);font-size:10px;padding:4px 10px;border-radius:3px;display:inline-block;margin-bottom:2rem;text-transform:uppercase;letter-spacing:.8px}
+
+label{display:block;font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+input[type=email],input[type=password]{
+  width:100%;font-family:var(--mono);font-size:13px;
+  background:var(--surface);border:1px solid var(--border2);
+  color:var(--text);padding:10px 14px;border-radius:5px;
+  outline:none;transition:border-color .15s;margin-bottom:1rem
+}
+input:focus{border-color:var(--blue)}
+input::placeholder{color:var(--muted2)}
+
+.btn{
+  width:100%;font-family:var(--mono);font-size:13px;font-weight:500;
+  background:var(--blue);color:#fff;border:none;
+  padding:11px;border-radius:5px;cursor:pointer;
+  transition:background .15s;margin-top:.25rem
+}
+.btn:hover{background:#163d80}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+
+.msg{font-family:var(--mono);font-size:11px;margin-top:1rem;padding:10px 12px;border-radius:4px;display:none}
+.msg.error{background:var(--red-bg);color:var(--red);border:1px solid var(--red-b);display:block}
+.msg.success{background:var(--green-bg);color:var(--green);border:1px solid var(--green-b);display:block}
+
+.forgot{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center;margin-top:1rem;cursor:pointer}
+.forgot:hover{color:var(--text)}
+
+.divider{border:none;border-top:1px solid var(--border);margin:1.5rem 0}
+.footer{font-family:var(--mono);font-size:10px;color:var(--muted);text-align:center}
+
+/* Forgot password view */
+#forgot-view{display:none}
+.back-link{font-family:var(--mono);font-size:10px;color:var(--blue);cursor:pointer;margin-bottom:1.5rem;display:inline-block}
+.back-link:hover{text-decoration:underline}
+</style>
+</head>
+<body>
+
+<div class="card">
+  <!-- LOGIN VIEW -->
+  <div id="login-view">
+    <div class="logo">share tracker</div>
+    <div class="tagline">global stock intelligence</div>
+    <div class="invite-badge">invite only</div>
+
+    <div>
+      <label>Email</label>
+      <input type="email" id="email" placeholder="you@example.com" autocomplete="email">
+      <label>Password</label>
+      <input type="password" id="password" placeholder="••••••••" autocomplete="current-password"
+        onkeydown="if(event.key==='Enter')signIn()">
+      <button class="btn" id="sign-in-btn" onclick="signIn()">sign in</button>
+      <div class="msg" id="login-msg"></div>
+    </div>
+
+    <div class="forgot" onclick="showForgot()">forgot password?</div>
+
+    <hr class="divider">
+    <div class="footer">access is by invitation only.<br>contact your administrator to request access.</div>
+  </div>
+
+  <!-- FORGOT PASSWORD VIEW -->
+  <div id="forgot-view">
+    <span class="back-link" onclick="showLogin()">← back to sign in</span>
+    <div class="logo">reset password</div>
+    <div class="tagline" style="margin-bottom:1.5rem">we'll send you a reset link</div>
+    <label>Email</label>
+    <input type="email" id="reset-email" placeholder="you@example.com">
+    <button class="btn" onclick="resetPassword()">send reset link</button>
+    <div class="msg" id="reset-msg"></div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://chqyeukrtdpwunoetdpg.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_tDlLqoCi4mbkRA4XVFYIdw_q7CaWIYY';
+const { createClient } = supabase;
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// If already logged in, go straight to app
+sb.auth.getSession().then(({ data }) => {
+  if (data.session) window.location.href = 'index.html';
+});
+
+function showMsg(id, text, type) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.className = 'msg ' + type;
+}
+
+async function signIn() {
+  const email    = document.getElementById('email').value.trim();
+  const password = document.getElementById('password').value;
+  const btn      = document.getElementById('sign-in-btn');
+
+  if (!email || !password) { showMsg('login-msg','Please enter your email and password.','error'); return; }
+
+  btn.disabled = true; btn.textContent = 'signing in…';
+
+  const { data, error } = await sb.auth.signInWithPassword({ email, password });
+
+  if (error) {
+    const msg = error.message.includes('Invalid') ? 'Incorrect email or password.' :
+                error.message.includes('confirmed') ? 'Please confirm your email first.' :
+                error.message;
+    showMsg('login-msg', msg, 'error');
+    btn.disabled = false; btn.textContent = 'sign in';
+    return;
+  }
+
+  // Check if user is in the allowed list
+  const { data: profile, error: profileErr } = await sb
+    .from('allowed_users')
+    .select('email')
+    .eq('email', email.toLowerCase())
+    .single();
+
+  if (profileErr || !profile) {
+    await sb.auth.signOut();
+    showMsg('login-msg', 'Your account is not on the invite list. Contact your administrator.', 'error');
+    btn.disabled = false; btn.textContent = 'sign in';
+    return;
+  }
+
+  window.location.href = 'index.html';
+}
+
+async function resetPassword() {
+  const email = document.getElementById('reset-email').value.trim();
+  if (!email) { showMsg('reset-msg','Please enter your email.','error'); return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin + '/index.html'
+  });
+  if (error) { showMsg('reset-msg', error.message, 'error'); return; }
+  showMsg('reset-msg','Reset link sent! Check your email.','success');
+}
+
+function showForgot() {
+  document.getElementById('login-view').style.display = 'none';
+  document.getElementById('forgot-view').style.display = 'block';
+}
+function showLogin() {
+  document.getElementById('forgot-view').style.display = 'none';
+  document.getElementById('login-view').style.display = 'block';
+}
+</script>
+</body>
+</html>
